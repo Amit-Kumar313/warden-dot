@@ -1,0 +1,76 @@
+
+name: Build Warden Dot V2
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'warden.zip'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify ZIP
+        run: |
+          test -f warden.zip
+          unzip -t warden.zip
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Extract Android project
+        run: |
+          mkdir project
+          unzip -q warden.zip -d project
+
+      - name: Verify Android project
+        run: |
+          test -f project/settings.gradle
+          test -f project/app/build.gradle
+          test -f project/app/src/main/AndroidManifest.xml
+
+      - name: Build APK
+        working-directory: project
+        run: |
+          gradle --no-daemon clean assembleDebug
+
+      - name: Verify and prepare APK
+        run: |
+          APK="project/app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "APK not found!"
+            exit 1
+          fi
+
+          mkdir -p output
+          cp "$APK" output/warden-dot-v2.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: warden-dot-v2-apk
+          path: output/warden-dot-v2.apk
+          if-no-files-found: error
+          retention-days: 30
